@@ -488,7 +488,7 @@
 
     const barW = Math.min(360, view.vw - 36);
     const barX = (view.vw - barW) / 2;
-    const barY = view.vw < 760 ? 96 : 64;
+    const barY = view.vw <= 760 ? 96 : 64;
     ctx.save();
     ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
     ctx.strokeStyle = "#5A3544";

@@ -42,6 +42,10 @@
   }
 
   function spawnFloatText(text, x, y, color) {
+    // Giới hạn số chữ nổi đồng thời tránh chồng chéo khi graze dày
+    if (game.floatingTexts.length > 14) {
+      game.floatingTexts.shift();
+    }
     game.floatingTexts.push({
       text: text,
       x: x,
@@ -55,14 +59,15 @@
   function spawnObstacle(forceLight) {
     const cfg = DIFFICULTY_CFG[game.mode];
     const spawnX = view.vw + 44;
+
+    // Tính vùng thả vật rơi an toàn phía trước mặt người chơi
     const dropUpperBound = boss.active ? Math.min(view.vw - 80, boss.x - 110) : view.vw - 80;
-    const minDropX = Math.max(view.vw * 0.28, Math.min(player.x + 120, dropUpperBound - 40));
-    const canDropSafely = dropUpperBound > minDropX;
+    const minDropX = Math.max(view.vw * 0.28, player.x + 150);
+    const canDropSafely = dropUpperBound - minDropX > 36;
 
     const wantDrop = canDropSafely && Math.random() < (forceLight ? cfg.skyDropChance * 0.65 : cfg.skyDropChance);
     if (wantDrop) {
-      const maxDropX = Math.max(minDropX + 10, dropUpperBound);
-      const dropX = minDropX + Math.random() * Math.max(10, maxDropX - minDropX);
+      const dropX = minDropX + Math.random() * (dropUpperBound - minDropX);
       if (!game.obstacles.some(function (o) { return Math.abs(o.x + o.w * 0.5 - dropX) < 110; })) {
         game.obstacles.push({
           kind: "drop",
@@ -172,6 +177,7 @@
     boss.warningTimer = 2.4;
     boss.pulseTimer = 0;
     boss.movePhase = 0;
+    boss.ringStep = 0;
 
     game.bullets = [];
     game.bossHazardCooldown = 0.55 + Math.random() * 2.2;
@@ -275,10 +281,12 @@
     const tier = Math.floor((boss.wave - 1) / 4);
     if (boss.patternId === 0) {
       if (boss.fireTimer <= 0) {
-        const isFast = Math.random() < 0.5;
+        // Xen kẽ đợt nhanh/chậm để tạo nhịp đẹp, dễ lách hơn random thuần
+        const isFast = boss.ringStep % 2 === 0;
+        boss.ringStep = (boss.ringStep || 0) + 1;
         const count = Math.min(22, (isFast ? 14 : 16) + tier * 2);
-        const speed = isFast ? 245 + Math.random() * 40 : 120 + Math.random() * 25;
-        boss.spinAngle += 0.2 + Math.random() * 0.22;
+        const speed = isFast ? 245 + Math.random() * 25 : 128 + Math.random() * 20;
+        boss.spinAngle += 0.2 + (Math.PI / count);
         for (let i = 0; i < count; i++) {
           const ang = boss.spinAngle + (Math.PI * 2 * i) / count;
           spawnBullet({
@@ -288,7 +296,7 @@
             color: isFast ? "#FF0A54" : "#B5179E",
           });
         }
-        boss.fireTimer = Math.max(0.68, (isFast ? 0.8 : 1.08) - tier * 0.06);
+        boss.fireTimer = Math.max(0.68, (isFast ? 0.8 : 1.05) - tier * 0.06);
       }
     } else if (boss.patternId === 1) {
       if (boss.fireTimer <= 0) {
@@ -385,6 +393,7 @@
   function startGame() {
     Sound.unlock();
     game.state = "playing";
+    game.paused = false;
     game.score = 0;
     game.lastMilestone = 0;
     game.worldDist = 0;
@@ -434,6 +443,7 @@
 
   function triggerGameOver() {
     game.state = "gameover";
+    game.paused = false;
     game.shakeTimer = 0.36;
     Sound.play("hit");
     spawnSparkles(player.x + player.w * 0.5, player.y + player.h * 0.5, "#FF4D79", 14);
@@ -476,10 +486,13 @@
   }
 
   function update(dt) {
+    // Tạm dừng hoàn toàn khi đang mở modal cảnh báo TouHou
+    if (game.paused) return;
+
     if (game.shakeTimer > 0) game.shakeTimer = Math.max(0, game.shakeTimer - dt);
 
     const targetAtmos = boss.active && game.mode === "touhou" ? 1 : 0;
-    game.bossAtmosphere += (targetAtmos - game.bossAtmosphere) * Math.min(1, dt * 3);
+    game.bossAtmosphere += (targetAtmos - game.bossAtmosphere) * (1 - Math.exp(-3 * dt));
 
     for (let i = game.particles.length - 1; i >= 0; i--) {
       const p = game.particles[i];
@@ -553,22 +566,31 @@
       game.nextLampGap = Math.max(view.vw * 0.9, 980) + Math.random() * 1250;
     }
 
-    player.squashX += (1 - player.squashX) * Math.min(1, dt * 14);
-    player.squashY += (1 - player.squashY) * Math.min(1, dt * 14);
+    const squashLerp = 1 - Math.exp(-14 * dt);
+    player.squashX += (1 - player.squashX) * squashLerp;
+    player.squashY += (1 - player.squashY) * squashLerp;
 
     player.isFocused = input.focus && game.mode === "touhou";
     player.moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const mSpd = player.isFocused ? player.moveSpeed * 0.46 : player.moveSpeed;
     player.x += player.moveDir * mSpd * dt;
-    const maxRight = boss.active ? Math.max(150, boss.x - 115) : Math.max(160, view.vw - player.w - 24);
+
+    // Giới hạn biên phải hợp lý để người chơi luôn đủ thời gian phản xạ với vật cản
+    const maxRight = boss.active
+      ? Math.max(110, boss.targetX - 115)
+      : Math.max(120, Math.min(view.vw * 0.62, view.vw - player.w - 24));
     player.x = Math.max(18, Math.min(maxRight, player.x));
 
+    // Cúi & Chốt bám mặt đất (sửa dứt điểm lỗi bay lơ lửng khi cúi)
     player.isDucking = input.duck;
     if (player.isDucking && player.isJumping) {
       player.vy = Math.max(player.vy, 760);
     }
     player.w = !player.isJumping && player.isDucking ? player.duckW : player.standW;
     player.h = !player.isJumping && player.isDucking ? player.duckH : player.standH;
+    if (!player.isJumping) {
+      player.y = view.groundY - player.h;
+    }
 
     player.coyoteTimer = player.isJumping ? Math.max(0, player.coyoteTimer - dt) : 0.09;
     player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
@@ -578,6 +600,8 @@
       player.jumpBuffer = 0;
       player.w = player.standW;
       player.h = player.standH;
+      // Nâng y khớp với chiều cao đứng trước khi bật nhảy (sửa lỗi hủy cú nhảy từ tư thế cúi)
+      player.y = view.groundY - player.h;
       player.vy = player.jumpVel;
       player.squashX = 0.82;
       player.squashY = 1.22;
@@ -588,7 +612,10 @@
     if (player.isJumping) {
       player.y += player.vy * dt;
       player.vy += player.gravity * dt;
-      if (!input.jumpHeld && player.vy < -280) player.vy *= 0.6;
+      // Cắt lực nhảy đồng đều theo dt giữa các màn hình 60Hz / 144Hz
+      if (!input.jumpHeld && player.vy < -280) {
+        player.vy *= Math.pow(0.06, dt);
+      }
       if (player.y >= view.groundY - player.h) {
         player.y = view.groundY - player.h;
         player.vy = 0;
@@ -622,6 +649,7 @@
     const pRect = getPlayerHitRect();
     const pCirc = getPlayerHitCircle();
 
+    // Đồng bộ: Chế độ TouHou dùng tâm tim tròn ở mọi tình huống (cả lúc chưa gặp Boss)
     for (let i = game.obstacles.length - 1; i >= 0; i--) {
       const o = game.obstacles[i];
       if (o.kind === "drop") {
@@ -643,7 +671,7 @@
       }
 
       const obRect = { x: o.x + 4, y: o.y + 4, w: o.w - 8, h: o.h - 6 };
-      const hit = game.mode === "touhou" && boss.active ? circleRectHit(pCirc, obRect) : rectHit(pRect, obRect);
+      const hit = game.mode === "touhou" ? circleRectHit(pCirc, obRect) : rectHit(pRect, obRect);
       if (hit) {
         triggerGameOver();
         return;
@@ -669,7 +697,7 @@
       boss.movePhase += dt;
       boss.warningTimer = Math.max(0, boss.warningTimer - dt);
       boss.pulseTimer = Math.max(0, boss.pulseTimer - dt);
-      boss.x += (boss.targetX - boss.x) * Math.min(1, dt * 4.5);
+      boss.x += (boss.targetX - boss.x) * (1 - Math.exp(-4.5 * dt));
 
       const swayY = game.mode === "touhou"
         ? Math.sin(boss.movePhase * 1.45) * Math.min(78, view.groundY * 0.2) + Math.cos(boss.movePhase * 0.7) * 24

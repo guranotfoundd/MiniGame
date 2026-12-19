@@ -6,7 +6,6 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
-  // Chỉ tham chiếu các phần tử UI cốt lõi (nút dev Test Boss nằm riêng ở js/dev-tools.js)
   const dom = {
     easyModeBtn: document.getElementById("easyModeBtn"),
     hardModeBtn: document.getElementById("hardModeBtn"),
@@ -42,6 +41,7 @@
   const game = {
     mode: "normal",
     state: "idle",
+    paused: false,
     hitboxDisplay: "auto",
     hiScores: hiScores,
     score: 0,
@@ -114,6 +114,14 @@
 
   const input = { left: false, right: false, duck: false, focus: false, jumpHeld: false };
 
+  function resetInput() {
+    input.left = false;
+    input.right = false;
+    input.duck = false;
+    input.focus = false;
+    input.jumpHeld = false;
+  }
+
   let toastTimer = null;
   function showToast(msg) {
     dom.toastEl.textContent = msg;
@@ -129,18 +137,52 @@
   }
 
   function setRhythmBadge(text, isTouhouStyle) {
-    dom.rhythmBadge.textContent = text;
+    if (dom.rhythmBadge.textContent !== text) {
+      dom.rhythmBadge.textContent = text;
+    }
     dom.rhythmBadge.classList.toggle("is-touhou", Boolean(isTouhouStyle));
   }
 
+  // Cache giá trị HUD để hạn chế ghi DOM thừa mỗi khung hình
+  const hudCache = {
+    mode: "",
+    hiText: "",
+    scoreText: "",
+    speedText: "",
+    isBossTouhou: null,
+  };
+
   function updateHud() {
     const cfg = DIFFICULTY_CFG[game.mode];
-    dom.easyModeBtn.classList.toggle("active-easy", game.mode === "normal");
-    dom.hardModeBtn.classList.toggle("active-hard", game.mode === "touhou");
-    dom.hiScoreEl.textContent = fmtScore(game.hiScores[game.mode]);
-    dom.scoreEl.textContent = fmtScore(game.score);
-    dom.speedVal.textContent = (game.currentSpeed / cfg.baseSpeed).toFixed(1) + "x";
-    document.body.classList.toggle("is-boss-touhou", boss.active && game.mode === "touhou");
+    if (hudCache.mode !== game.mode) {
+      hudCache.mode = game.mode;
+      dom.easyModeBtn.classList.toggle("active-easy", game.mode === "normal");
+      dom.hardModeBtn.classList.toggle("active-hard", game.mode === "touhou");
+    }
+
+    const hiText = fmtScore(game.hiScores[game.mode]);
+    if (hudCache.hiText !== hiText) {
+      hudCache.hiText = hiText;
+      dom.hiScoreEl.textContent = hiText;
+    }
+
+    const scoreText = fmtScore(game.score);
+    if (hudCache.scoreText !== scoreText) {
+      hudCache.scoreText = scoreText;
+      dom.scoreEl.textContent = scoreText;
+    }
+
+    const speedText = (game.currentSpeed / cfg.baseSpeed).toFixed(1) + "x";
+    if (hudCache.speedText !== speedText) {
+      hudCache.speedText = speedText;
+      dom.speedVal.textContent = speedText;
+    }
+
+    const isBossTouhou = boss.active && game.mode === "touhou";
+    if (hudCache.isBossTouhou !== isBossTouhou) {
+      hudCache.isBossTouhou = isBossTouhou;
+      document.body.classList.toggle("is-boss-touhou", isBossTouhou);
+    }
   }
 
   function initWorldProps() {
@@ -173,6 +215,7 @@
   }
 
   function resizeCanvas() {
+    const prevGroundY = view.groundY;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     view.vw = Math.max(320, window.innerWidth);
     view.vh = Math.max(320, window.innerHeight);
@@ -181,9 +224,37 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     view.groundY = Math.floor(view.vh < 560 ? view.vh - 92 : view.vh * 0.78);
+    const groundDelta = view.groundY - prevGroundY;
+
+    // Đồng bộ lại vị trí player theo mặt đất và biên ngang
     if (!player.isJumping || player.y > view.groundY - player.h) {
       player.y = view.groundY - player.h;
     }
+    const maxRight = boss.active
+      ? Math.max(110, boss.targetX - 115)
+      : Math.max(120, Math.min(view.vw * 0.62, view.vw - player.w - 24));
+    player.x = Math.max(18, Math.min(maxRight, player.x));
+
+    // Đồng bộ lại vị trí Boss khi resize / xoay màn hình
+    if (boss.active) {
+      boss.targetX = Math.max(view.vw * 0.72, view.vw - 135);
+      boss.x = Math.min(boss.x, view.vw + 95);
+      boss.baseY = Math.max(122, Math.floor(view.groundY * 0.48));
+      boss.y = Math.max(96, Math.min(view.groundY - 96, boss.y));
+    }
+
+    // Đồng bộ độ cao vật cản & điểm thưởng dưới mặt đất
+    if (groundDelta !== 0) {
+      game.obstacles.forEach(function (o) {
+        if (o.kind !== "drop" || o.landed) {
+          o.y += groundDelta;
+        }
+      });
+      game.collectibles.forEach(function (c) {
+        c.y += groundDelta;
+      });
+    }
+
     ensureWorldPropsCover();
     if (typeof G.render === "function") G.render();
   }
@@ -196,6 +267,7 @@
   G.player = player;
   G.boss = boss;
   G.input = input;
+  G.resetInput = resetInput;
   G.showToast = showToast;
   G.fmtScore = fmtScore;
   G.setRhythmBadge = setRhythmBadge;

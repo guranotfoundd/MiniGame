@@ -19,15 +19,20 @@
     if (game.mode === "touhou") return;
     Sound.unlock();
     Sound.play("warning");
+    // Tạm dừng game ngay khi mở modal cảnh báo TouHou
+    game.paused = true;
+    G.resetInput();
     dom.hardWarningModal.classList.remove("hidden");
   });
 
   dom.cancelHardBtn.addEventListener("click", function () {
     dom.hardWarningModal.classList.add("hidden");
+    game.paused = false;
   });
 
   dom.confirmHardBtn.addEventListener("click", function () {
     dom.hardWarningModal.classList.add("hidden");
+    game.paused = false;
     G.applyMode("touhou", false);
     Sound.play("milestone");
     G.showToast("Đã bật TouHou ᗜˬᗜ — giữ Shift để Focus!");
@@ -50,17 +55,28 @@
 
   dom.startBtn.addEventListener("click", G.startGame);
 
+  // Chống kẹt phím khi Alt-Tab / chuyển cửa sổ
+  window.addEventListener("blur", function () {
+    G.resetInput();
+  });
+
   window.addEventListener("keydown", function (e) {
     if (!dom.hardWarningModal.classList.contains("hidden")) {
-      if (e.code === "Escape") dom.hardWarningModal.classList.add("hidden");
+      if (e.code === "Escape") {
+        dom.hardWarningModal.classList.add("hidden");
+        game.paused = false;
+      }
       return;
     }
+
     if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
       e.preventDefault();
-      if (game.state !== "playing") G.startGame();
-      else {
+      if (game.state !== "playing") {
+        // Không tự động restart nếu đang giữ đè phím từ ván trước
+        if (!e.repeat) G.startGame();
+      } else {
         input.jumpHeld = true;
-        player.jumpBuffer = 0.1;
+        if (!e.repeat) player.jumpBuffer = 0.1;
       }
     } else if (e.code === "ArrowDown" || e.code === "KeyS") {
       e.preventDefault();
@@ -116,43 +132,60 @@
     function () { input.jumpHeld = false; }
   );
 
+  // Tách bạch vuốt (cúi / chạy) với chạm nhanh (nhảy) trên Canvas
   let touchStartX = null;
   let touchStartY = null;
+  let swipeMode = null;
+
   canvas.addEventListener("touchstart", function (e) {
-    if (game.state !== "playing") return;
+    if (game.state !== "playing" || game.paused) return;
     if (e.touches.length > 0) {
       touchStartX = e.touches[0].clientX;
       touchStartY = e.touches[0].clientY;
-      input.jumpHeld = true;
-      player.jumpBuffer = 0.1;
+      swipeMode = null;
     }
   }, { passive: true });
 
   canvas.addEventListener("touchmove", function (e) {
-    if (touchStartY === null || game.state !== "playing") return;
+    if (touchStartY === null || game.state !== "playing" || game.paused) return;
     const dx = e.touches[0].clientX - touchStartX;
     const dy = e.touches[0].clientY - touchStartY;
-    if (dy > 28) {
-      input.jumpHeld = false;
+
+    if (dy > 26 && Math.abs(dy) > Math.abs(dx)) {
+      swipeMode = "duck";
       input.duck = true;
-    }
-    if (dx < -22) {
+    } else if (dx < -22) {
+      swipeMode = "move";
       input.left = true;
       input.right = false;
     } else if (dx > 22) {
+      swipeMode = "move";
       input.right = true;
       input.left = false;
     }
   }, { passive: true });
 
-  canvas.addEventListener("touchend", function () {
+  function endCanvasTouch() {
+    if (touchStartX !== null && swipeMode === null && game.state === "playing" && !game.paused) {
+      // Chạm nhẹ không vuốt -> nhảy
+      input.jumpHeld = true;
+      player.jumpBuffer = 0.1;
+      setTimeout(function () {
+        input.jumpHeld = false;
+      }, 110);
+    }
+    if (swipeMode === "duck") input.duck = false;
+    if (swipeMode === "move") {
+      input.left = false;
+      input.right = false;
+    }
     touchStartX = null;
     touchStartY = null;
-    input.left = false;
-    input.right = false;
-    input.duck = false;
-    input.jumpHeld = false;
-  }, { passive: true });
+    swipeMode = null;
+  }
+
+  canvas.addEventListener("touchend", endCanvasTouch, { passive: true });
+  canvas.addEventListener("touchcancel", endCanvasTouch, { passive: true });
 
   let lastTs = 0;
   function loop(ts) {
