@@ -56,8 +56,23 @@
     });
   }
 
+  function pickFixedObstacleKind(weights) {
+    const bugW = weights.bug || 0;
+    const deadlineW = weights.deadline || 0;
+    const clusterW = weights.cluster || 0;
+    const planeW = weights.plane || 0;
+    const total = bugW + deadlineW + clusterW + planeW;
+    if (total <= 0) return "bug";
+    let r = Math.random() * total;
+    if ((r -= bugW) < 0) return "bug";
+    if ((r -= deadlineW) < 0) return "deadline";
+    if ((r -= clusterW) < 0) return "cluster";
+    return "plane";
+  }
+
   function spawnObstacle(forceLight) {
     const cfg = DIFFICULTY_CFG[game.mode];
+    const obsCfg = cfg.obstacles;
     const spawnX = view.vw + 44;
 
     // Tính vùng thả vật rơi an toàn phía trước mặt người chơi
@@ -65,7 +80,8 @@
     const minDropX = Math.max(view.vw * 0.28, player.x + 150);
     const canDropSafely = dropUpperBound - minDropX > 36;
 
-    const wantDrop = canDropSafely && Math.random() < (forceLight ? cfg.skyDropChance * 0.65 : cfg.skyDropChance);
+    const dropProb = forceLight ? obsCfg.dropChance * 0.65 : obsCfg.dropChance;
+    const wantDrop = canDropSafely && Math.random() < dropProb;
     if (wantDrop) {
       const dropX = minDropX + Math.random() * (dropUpperBound - minDropX);
       if (!game.obstacles.some(function (o) { return Math.abs(o.x + o.w * 0.5 - dropX) < 110; })) {
@@ -75,35 +91,24 @@
           y: -46,
           w: 36,
           h: 36,
-          vy: cfg.skyDropFallSpeed * (0.85 + Math.random() * 0.35),
-          warnTimer: cfg.skyDropWarnTime,
+          vy: obsCfg.dropFallSpeed * (0.85 + Math.random() * 0.35),
+          warnTimer: obsCfg.dropWarnTime,
           landed: false,
         });
       }
     } else {
-      const r = Math.random();
-      if (forceLight) {
-        if (r < 0.45) {
-          game.obstacles.push({ kind: "bug", x: spawnX, y: view.groundY - 38, w: 38, h: 38 });
-        } else if (r < 0.7) {
-          game.obstacles.push({ kind: "deadline", x: spawnX, y: view.groundY - 56, w: 34, h: 56 });
-        } else {
-          const highFly = Math.random() < 0.6;
-          game.obstacles.push({
-            kind: "plane",
-            x: spawnX,
-            y: highFly ? view.groundY - 62 : view.groundY - 42,
-            w: 48,
-            h: 26,
-            phase: Math.random() * Math.PI * 2,
-          });
-        }
-      } else if (r < 0.28) {
+      const kind = pickFixedObstacleKind(
+        forceLight
+          ? { bug: obsCfg.fixedWeights.bug, deadline: obsCfg.fixedWeights.deadline, cluster: 0, plane: obsCfg.fixedWeights.plane }
+          : obsCfg.fixedWeights
+      );
+      if (kind === "bug") {
         game.obstacles.push({ kind: "bug", x: spawnX, y: view.groundY - 38, w: 38, h: 38 });
-      } else if (r < 0.53) {
+      } else if (kind === "deadline") {
         game.obstacles.push({ kind: "deadline", x: spawnX, y: view.groundY - 56, w: 34, h: 56 });
-      } else if (r < 0.75) {
-        const count = game.mode === "touhou" ? (Math.random() < 0.55 ? 3 : 2) : (Math.random() < 0.32 ? 3 : 2);
+      } else if (kind === "cluster") {
+        const maxC = Math.max(2, obsCfg.clusterMaxCount || 3);
+        const count = maxC > 2 && Math.random() < (game.mode === "touhou" ? 0.55 : 0.32) ? maxC : 2;
         game.obstacles.push({ kind: "cluster", x: spawnX, y: view.groundY - 32, w: count * 30 - 2, h: 32, count: count });
       } else {
         const highFly = Math.random() < 0.58;
@@ -167,7 +172,9 @@
     boss.targetX = Math.max(view.vw * 0.72, view.vw - 135);
     boss.baseY = Math.max(122, Math.floor(view.groundY * 0.48));
     boss.y = boss.baseY;
-    boss.duration = cfg.bossDuration + (game.mode === "touhou" ? Math.min(6, (boss.wave - 1) * 1.2) : 0);
+    const bonusPerWave = cfg.bossDurationBonusPerWave || 1.2;
+    const bonusCap = cfg.bossDurationBonusCap || 6;
+    boss.duration = cfg.bossDuration + (game.mode === "touhou" ? Math.min(bonusCap, (boss.wave - 1) * bonusPerWave) : 0);
     boss.timer = boss.duration;
     boss.fireTimer = 1.05;
     boss.auxTimer = 0.85;
@@ -213,9 +220,15 @@
     boss.active = false;
     game.bossWavesCleared += 1;
     game.bullets = [];
+    const cfg = DIFFICULTY_CFG[game.mode];
     const bonus = game.mode === "touhou" ? 280 + boss.wave * 60 : 180;
     game.score += bonus;
-    game.nextBossScore = Math.floor(game.score) + DIFFICULTY_CFG[game.mode].bossScoreStep;
+    const trigger = G.parseTrigger(cfg.bossTrigger);
+    if (trigger.type === "time") {
+      game.nextBossTime = game.runTime + trigger.value;
+    } else {
+      game.nextBossScore = Math.floor(game.score) + trigger.value;
+    }
     game.nextSpawnDist = 260;
     spawnSparkles(boss.x, boss.y, "#FFD166", 18);
     spawnFloatText("BOSS CLEAR! +" + bonus, view.vw * 0.5, Math.max(110, view.groundY * 0.34), "#B5179E");
@@ -279,12 +292,15 @@
     }
 
     const tier = Math.floor((boss.wave - 1) / 4);
+    const danmaku = DIFFICULTY_CFG.touhou.bossDanmaku;
+    const addCount = tier * danmaku.bulletCountPerTier;
+    const ramp = tier * danmaku.fireRateRampPerTier;
+
     if (boss.patternId === 0) {
       if (boss.fireTimer <= 0) {
-        // Xen kẽ đợt nhanh/chậm để tạo nhịp đẹp, dễ lách hơn random thuần
         const isFast = boss.ringStep % 2 === 0;
         boss.ringStep = (boss.ringStep || 0) + 1;
-        const count = Math.min(22, (isFast ? 14 : 16) + tier * 2);
+        const count = Math.min(danmaku.maxRingBullets, (isFast ? 14 : 16) + addCount);
         const speed = isFast ? 245 + Math.random() * 25 : 128 + Math.random() * 20;
         boss.spinAngle += 0.2 + (Math.PI / count);
         for (let i = 0; i < count; i++) {
@@ -296,12 +312,12 @@
             color: isFast ? "#FF0A54" : "#B5179E",
           });
         }
-        boss.fireTimer = Math.max(0.68, (isFast ? 0.8 : 1.05) - tier * 0.06);
+        boss.fireTimer = Math.max(danmaku.minFireInterval.ring, (isFast ? 0.8 : 1.05) - ramp);
       }
     } else if (boss.patternId === 1) {
       if (boss.fireTimer <= 0) {
         const baseAng = Math.atan2(py - boss.y, px - boss.x);
-        const halfSpan = 3 + Math.min(2, tier);
+        const halfSpan = Math.min(danmaku.maxFanHalfSpan, 3 + tier);
         for (let k = -halfSpan; k <= halfSpan; k++) {
           const fastLane = Math.abs(k) % 2 === 1;
           const spd = fastLane ? 295 : 148 + (Math.random() * 20 - 10);
@@ -313,10 +329,10 @@
             color: fastLane ? "#FF0A54" : "#3A86FF",
           });
         }
-        boss.fireTimer = Math.max(0.62, 0.92 - tier * 0.05 + (Math.random() * 0.16 - 0.08));
+        boss.fireTimer = Math.max(danmaku.minFireInterval.fan, 0.92 - ramp + (Math.random() * 0.16 - 0.08));
       }
       if (boss.auxTimer <= 0) {
-        const drops = 2 + Math.min(2, tier);
+        const drops = Math.min(danmaku.maxRainDrops, 2 + tier);
         const gravity = 260;
         const maxRise = Math.max(42, boss.y - 68);
         const maxUpSpeed = Math.sqrt(2 * gravity * maxRise);
@@ -332,7 +348,7 @@
             gravity: gravity, r: 6.8, color: "#7209B7",
           });
         }
-        boss.auxTimer = Math.max(0.58, 0.9 - tier * 0.05);
+        boss.auxTimer = Math.max(danmaku.minFireInterval.rain, 0.9 - ramp);
       }
     } else if (boss.patternId === 2) {
       boss.flipTimer -= dt;
@@ -341,7 +357,7 @@
         boss.flipTimer = 2.2 + Math.random() * 1.4;
       }
       if (boss.fireTimer <= 0) {
-        const arms = Math.min(5, 3 + tier);
+        const arms = Math.min(danmaku.maxSpiralArms, 3 + tier);
         boss.spinAngle += boss.spinDir * (0.28 + Math.sin(boss.movePhase * 1.8) * 0.09);
         for (let a = 0; a < arms; a++) {
           const ang = boss.spinAngle + (Math.PI * 2 * a) / arms;
@@ -354,11 +370,11 @@
             turnRate: boss.spinDir * 0.085,
           });
         }
-        boss.fireTimer = Math.max(0.11, 0.165 - tier * 0.014);
+        boss.fireTimer = Math.max(danmaku.minFireInterval.spiral, 0.165 - tier * 0.014);
       }
     } else {
       if (boss.fireTimer <= 0) {
-        const count = Math.min(24, 17 + tier * 2);
+        const count = Math.min(danmaku.maxStopBullets, 17 + addCount);
         const burstSpeed = 235 + Math.random() * 35;
         boss.spinAngle += Math.random() * 0.52;
         for (let i = 0; i < count; i++) {
@@ -373,7 +389,7 @@
             postAngleJitter: (Math.random() - 0.5) * 0.26,
           });
         }
-        boss.fireTimer = Math.max(1.3, 1.72 - tier * 0.1);
+        boss.fireTimer = Math.max(danmaku.minFireInterval.stop, 1.72 - ramp);
       }
       if (boss.auxTimer <= 0) {
         const aim = Math.atan2(py - boss.y, px - boss.x);
@@ -385,19 +401,23 @@
             r: 7.5, color: "#FF0A54",
           });
         }
-        boss.auxTimer = Math.max(1.25, 1.85 - tier * 0.1);
+        boss.auxTimer = Math.max(1.25, 1.85 - ramp);
       }
     }
   }
 
   function startGame() {
     Sound.unlock();
+    const cfg = DIFFICULTY_CFG[game.mode];
+    const trigger = G.parseTrigger(cfg.bossTrigger);
+
     game.state = "playing";
     game.paused = false;
     game.score = 0;
+    game.runTime = 0;
     game.lastMilestone = 0;
     game.worldDist = 0;
-    game.currentSpeed = DIFFICULTY_CFG[game.mode].baseSpeed;
+    game.currentSpeed = cfg.baseSpeed;
     game.obstacles = [];
     game.collectibles = [];
     game.bullets = [];
@@ -408,7 +428,8 @@
     boss.wave = 0;
     boss.pulseTimer = 0;
     game.bossWavesCleared = 0;
-    game.nextBossScore = DIFFICULTY_CFG[game.mode].bossScoreStep;
+    game.nextBossScore = trigger.type === "score" ? trigger.value : Infinity;
+    game.nextBossTime = trigger.type === "time" ? trigger.value : Infinity;
     game.nextSpawnDist = 240;
     game.shakeTimer = 0;
 
@@ -518,8 +539,10 @@
     }
 
     const cfg = DIFFICULTY_CFG[game.mode];
+    game.runTime += dt;
     game.score += cfg.scoreRate * dt;
-    const mult = Math.min(2.25, 1 + game.score / 1150);
+    // Tốc độ tăng theo tỷ lệ thời gian cấu hình trong difficulty.config.js
+    const mult = 1 + game.runTime * cfg.speedGrowthPerSecond;
     game.currentSpeed = Math.min(cfg.maxSpeed, cfg.baseSpeed * mult);
     const dxWorld = game.currentSpeed * dt;
     game.worldDist += dxWorld;
@@ -630,6 +653,19 @@
 
     if (!boss.active && !game.bossPending && game.score >= game.nextBossScore) {
       requestBossWave(false);
+    }
+    if (game.bossPending && !boss.active && game.obstacles.length === 0) {
+      startBossWave();
+    }
+
+    if (!boss.active && !game.bossPending) {
+      const trigger = G.parseTrigger(cfg.bossTrigger);
+      const reachedBoss = trigger.type === "time"
+        ? game.runTime >= game.nextBossTime
+        : game.score >= game.nextBossScore;
+      if (reachedBoss) {
+        requestBossWave(false);
+      }
     }
     if (game.bossPending && !boss.active && game.obstacles.length === 0) {
       startBossWave();
