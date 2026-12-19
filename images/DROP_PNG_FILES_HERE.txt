@@ -1,0 +1,11 @@
+Copy 10 file PNG tu dino-bg-placeholders.zip vao thu muc nay:
+- bg_skyline_pink.png
+- bg_cloud_1.png
+- bg_shop_bakery.png
+- bg_beer_shop.png
+- bg_prop_lamp.png
+- bg_ground_tile.png
+- player_placeholder.png
+- obs_bug_placeholder.png
+- obs_deadline_placeholder.png
+- obs_plane_placeholder.png

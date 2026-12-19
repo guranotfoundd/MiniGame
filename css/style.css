@@ -1,0 +1,472 @@
+/* File giao diện tách riêng cho Pastel Dino Run × TouHou */
+/* Khi release bản cuối, có thể xóa block .hud-btn.btn-zip (chỉ dùng cho demo) */
+
+/* =========================================================================
+       1. BIẾN MÀU PASTEL HỒNG KEM & GIAO DIỆN FULL-WEB (100vw × 100dvh)
+       ========================================================================= */
+    :root {
+      --bg-cream: #FFF6F8;
+      --bg-cream-2: #FFEBEF;
+      --pink-primary: #FF4D79;
+      --pink-hover: #E03A64;
+      --pink-soft: #FFE4EC;
+      --pink-border: #FFB5CA;
+      --berry-dark: #5A3544;
+      --berry-muted: #7B4B5E;
+      --touhou: #B5179E;
+      --touhou-deep: #7209B7;
+      --surface: rgba(255, 255, 255, 0.88);
+      --shadow-soft: 0 6px 18px rgba(224, 99, 136, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg-cream);
+      color: var(--berry-dark);
+      font-family: 'Nunito', sans-serif;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+    }
+
+    /* =========================================================================
+       2. THANH HUD NỔI TỐI GIẢN PHÍA TRÊN (GIỮ PHONG CÁCH FULL-WEB)
+       ========================================================================= */
+    .hud-top {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      pointer-events: none;
+    }
+
+    .hud-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    /* Bộ chuyển chế độ Thường / TouHou */
+    .difficulty-switch {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(255, 228, 236, 0.92);
+      border: 2px solid var(--pink-border);
+      border-radius: 14px;
+      padding: 2px;
+      gap: 3px;
+      backdrop-filter: blur(6px);
+      box-shadow: var(--shadow-soft);
+    }
+
+    .diff-btn {
+      border: none;
+      background: transparent;
+      color: var(--berry-muted);
+      font-family: 'Fredoka', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .diff-btn.active-easy {
+      background: #FFFFFF;
+      color: var(--pink-primary);
+      box-shadow: 0 2px 6px rgba(224, 99, 136, 0.22);
+    }
+
+    .diff-btn.active-hard {
+      background: linear-gradient(180deg, #FF4D79 0%, #B5179E 100%);
+      color: #FFFFFF;
+      box-shadow: 0 2px 8px rgba(181, 23, 158, 0.35);
+    }
+
+    .hud-btn {
+      appearance: none;
+      border: 2px solid var(--pink-border);
+      background: var(--surface);
+      backdrop-filter: blur(6px);
+      color: var(--berry-dark);
+      font-family: 'Fredoka', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 3px 0 rgba(255, 181, 202, 0.72), var(--shadow-soft);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.16s ease, border-color 0.16s ease;
+    }
+
+    .hud-btn:hover {
+      background: #FFFFFF;
+      border-color: var(--pink-primary);
+    }
+
+    .hud-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(255, 181, 202, 0.72);
+    }
+
+    /* =========================================================================
+       [DEV ONLY - XÓA KHI RELEASE] CSS nút Tải .ZIP (chỉ dùng ở bản demo)
+       ========================================================================= */
+    .hud-btn.btn-zip {
+      border-color: var(--pink-primary);
+      color: var(--pink-primary);
+      background: rgba(255, 255, 255, 0.94);
+    }
+
+    .hud-btn.btn-zip:hover {
+      background: var(--pink-primary);
+      color: #FFFFFF;
+    }
+    /* === HẾT PHẦN [DEV ONLY] CSS nút Tải .ZIP === */
+
+    /* Cụm điểm số & thông số */
+    .hud-scores {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .stat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 11px;
+      border-radius: 12px;
+      background: var(--surface);
+      backdrop-filter: blur(6px);
+      border: 2px solid var(--pink-border);
+      font-family: 'Fredoka', sans-serif;
+      font-size: 13px;
+      color: var(--berry-dark);
+      box-shadow: var(--shadow-soft);
+    }
+
+    .stat-pill .val {
+      color: var(--pink-primary);
+      min-width: 40px;
+      text-align: right;
+    }
+
+    .stat-pill.badge-rhythm {
+      background: rgba(255, 228, 236, 0.92);
+      color: var(--berry-muted);
+      font-family: 'Nunito', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .stat-pill.badge-rhythm.is-touhou {
+      background: rgba(243, 213, 255, 0.92);
+      border-color: var(--touhou);
+      color: var(--touhou);
+    }
+
+    /* Khi vào đợt Boss TouHou, làm tối nhẹ viền HUD cho chữ sắc nét */
+    body.is-boss-touhou .stat-pill:not(.badge-rhythm) {
+      background: rgba(255, 249, 251, 0.94);
+      border-color: #D67BFF;
+    }
+
+    /* =========================================================================
+       3. OVERLAY BẮT ĐẦU / GAME OVER & MODAL CẢNH BÁO TOUHOU
+       ========================================================================= */
+    .center-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(255, 246, 248, 0.36);
+      backdrop-filter: blur(2.5px);
+      transition: opacity 0.22s ease;
+    }
+
+    .center-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .overlay-card {
+      background: rgba(255, 255, 255, 0.95);
+      border: 3px solid var(--pink-primary);
+      border-radius: 24px;
+      padding: 20px 26px;
+      max-width: 470px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 16px 38px rgba(224, 99, 136, 0.24);
+      animation: popIn 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes popIn {
+      from {
+        transform: scale(0.9);
+        opacity: 0;
+      }
+      to {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    .overlay-title {
+      margin: 0 0 8px;
+      font-family: 'Fredoka', sans-serif;
+      font-size: clamp(1.35rem, 3vw, 1.75rem);
+      color: var(--pink-primary);
+      text-shadow: 0 2px 0 var(--pink-soft);
+    }
+
+    .overlay-desc {
+      margin: 0 0 14px;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.55;
+      color: var(--berry-muted);
+    }
+
+    .overlay-desc code {
+      background: var(--pink-soft);
+      color: var(--berry-dark);
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .bubble-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 22px;
+      border-radius: 16px;
+      border: 2.5px solid #D93660;
+      background: linear-gradient(180deg, #FF6B91 0%, #FF4D79 100%);
+      color: #FFFFFF;
+      font-family: 'Fredoka', sans-serif;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #C72952, 0 8px 18px rgba(255, 77, 121, 0.28);
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .bubble-btn:hover {
+      background: linear-gradient(180deg, #FF7A9C 0%, #F23F6C 100%);
+    }
+
+    .bubble-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #C72952;
+    }
+
+    .bubble-btn.secondary {
+      background: linear-gradient(180deg, #FFFFFF 0%, #FFE8EF 100%);
+      border-color: var(--pink-primary);
+      color: var(--berry-dark);
+      box-shadow: 0 4px 0 #FFB5CA;
+    }
+
+    .warning-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(43, 19, 32, 0.65);
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .warning-modal.hidden {
+      display: none;
+    }
+
+    .warning-badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: #FFE4EC;
+      border: 1.5px solid var(--pink-primary);
+      color: #D93660;
+      font-family: 'Fredoka', sans-serif;
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+
+    .warning-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .warning-actions .bubble-btn {
+      flex: 1;
+      font-size: 13px;
+      padding: 10px 12px;
+    }
+
+    /* =========================================================================
+       4. CỤM NÚT ĐIỀU KHIỂN CHẠM DƯỚI ĐƯỜNG CHÂN TRỜI (KHÔNG CHE SÂN CHƠI)
+       ========================================================================= */
+    .touch-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 10px;
+      z-index: 18;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      pointer-events: none;
+    }
+
+    .touch-cluster {
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .touch-btn {
+      min-width: 56px;
+      height: 46px;
+      padding: 0 14px;
+      border: 2.5px solid var(--pink-primary);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 232, 239, 0.92) 100%);
+      color: var(--berry-dark);
+      font-family: 'Fredoka', sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 15px;
+      box-shadow: 0 4px 0 #FFB5CA, 0 6px 14px rgba(224, 99, 136, 0.16);
+      touch-action: none;
+      cursor: pointer;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .touch-btn.btn-jump {
+      background: linear-gradient(180deg, #FF6B91 0%, #FF4D79 100%);
+      border-color: #D93660;
+      color: #FFFFFF;
+      box-shadow: 0 4px 0 #C72952, 0 6px 14px rgba(255, 77, 121, 0.25);
+    }
+
+    .touch-btn.is-pressed {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #FFB5CA;
+    }
+
+    .touch-btn.btn-jump.is-pressed {
+      box-shadow: 0 1px 0 #C72952;
+    }
+
+    .pc-hint {
+      position: fixed;
+      bottom: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--berry-muted);
+      background: rgba(255, 255, 255, 0.72);
+      padding: 3px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+
+    #toastEl {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      background: rgba(90, 53, 68, 0.94);
+      color: #FFFFFF;
+      border: 2px solid var(--pink-border);
+      font-family: 'Fredoka', sans-serif;
+      font-size: 13px;
+      padding: 7px 16px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      box-shadow: 0 8px 20px rgba(90, 53, 68, 0.25);
+      text-align: center;
+      max-width: 92vw;
+    }
+
+    #toastEl.show {
+      opacity: 1;
+    }
+
+    @media (max-width: 760px) {
+      .pc-hint {
+        display: none;
+      }
+      .hud-top {
+        padding: 8px 10px;
+        gap: 6px;
+      }
+      .hud-scores {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .stat-pill {
+        font-size: 11.5px;
+        padding: 4px 8px;
+      }
+      .stat-pill .val {
+        min-width: 32px;
+      }
+      .hud-btn {
+        font-size: 11px;
+        padding: 5px 8px;
+      }
+      .touch-btn {
+        min-width: 48px;
+        height: 44px;
+        padding: 0 10px;
+        font-size: 12px;
+      }
+    }

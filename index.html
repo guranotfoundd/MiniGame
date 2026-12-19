@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pastel Dino Run</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+  <!-- CSS tách riêng -->
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- Sân khấu Canvas phủ kín toàn bộ màn hình web -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Thanh điều khiển & thông số nổi trên đỉnh -->
+  <header class="hud-top">
+    <div class="hud-group">
+      <div class="difficulty-switch" role="group" aria-label="Chọn độ khó">
+        <button id="easyModeBtn" type="button" class="diff-btn active-easy">🌸 Thường</button>
+        <button id="hardModeBtn" type="button" class="diff-btn">🔥 TouHou ᗜˬᗜ</button>
+      </div>
+      <!-- [DEV ONLY - XÓA KHI RELEASE] Nút gọi nhanh Boss để test (đi kèm phím B trong js/dev-tools.js) -->
+      <button id="testBossBtn" type="button" class="hud-btn" title="Gọi ngay đợt Boss tiếp theo (Phím B)">👾 Test Boss</button>
+      <button id="hitboxBtn" type="button" class="hud-btn" title="Chuyển chế độ hiển thị tâm hitbox">Hitbox: Auto</button>
+      <button id="soundBtn" type="button" class="hud-btn" title="Bật / Tắt âm thanh hiệu ứng">🔊 Âm: Bật</button>
+      <!-- [DEV ONLY] Nút Tải .ZIP chỉ tồn tại ở bản Live Demo đơn file, đã lược bỏ ở bản tách thư mục này -->
+    </div>
+
+    <div class="hud-scores">
+      <span id="rhythmBadge" class="stat-pill badge-rhythm">Nhịp thả: Ngẫu nhiên</span>
+      <span class="stat-pill" title="Tốc độ hiện tại">
+        <span>⚡</span>
+        <span id="speedVal" class="val" style="min-width: 30px;">1.0x</span>
+      </span>
+      <span class="stat-pill" title="Điểm cao nhất">
+        <span>👑 HI</span>
+        <span id="hiScoreEl" class="val">00000</span>
+      </span>
+      <span class="stat-pill" title="Điểm hiện tại">
+        <span>🌸</span>
+        <span id="scoreEl" class="val">00000</span>
+      </span>
+    </div>
+  </header>
+
+  <!-- Toast thông báo gọn nhẹ -->
+  <div id="toastEl"></div>
+
+  <!-- Màn hình chờ / Game Over -->
+  <div id="overlayEl" class="center-overlay">
+    <div class="overlay-card">
+      <h1 id="overlayTitle" class="overlay-title">🦕 Pastel Dino × TouHou 🎀</h1>
+      <p id="overlayDesc" class="overlay-desc">
+        Chạy qua phố hồng pastel &amp; né các đợt <strong>Boss Fumo ᗜˬᗜ</strong> (chờ sạch vật cản rồi Boss mới vào)!<br />
+        <strong>Thường:</strong> vật cản thưa, màn Boss không có vật cản &amp; bắn đơn từ Boss.<br />
+        <strong>TouHou:</strong> 4 đợt đạn biến tốc bắn từ Boss, có thể kèm vật cản giữa chừng; giữ <code>Shift</code> để đi chậm (+5 GRAZE!).
+      </p>
+      <button id="startBtn" type="button" class="bubble-btn" style="width: 100%;">
+        ▶ Bắt đầu chạy ngay (Space)
+      </button>
+    </div>
+  </div>
+
+  <!-- Hộp cảnh báo khi bật chế độ TouHou -->
+  <div id="hardWarningModal" class="warning-modal hidden" role="dialog" aria-modal="true" aria-labelledby="hardWarnTitle">
+    <div class="overlay-card" style="max-width: 440px;">
+      <div class="warning-badge">⚠️ SPELL CARD WARNING • TOUHOU MODE</div>
+      <h2 id="hardWarnTitle" class="overlay-title" style="color: #B5179E;">Bật độ khó ẢO MA ᗜˬᗜ?</h2>
+      <p class="overlay-desc">
+        Ở chế độ <strong>TouHou</strong>, vật cản dày hơn, Boss Fumo xả 4 đợt đạn (hoa đăng biến tốc, quạt xen kẽ + pháo mưa vòng cung, xoắn ốc đảo chiều, bẫy dừng thời gian) và có thể kèm thêm chướng ngại vật ngay trong màn Boss!<br />
+        <em>(Tâm va chạm thu nhỏ thành chấm tim sáng, có Focus chậm bằng <code>Shift</code>, lách sát cộng <strong>GRAZE +5</strong> và điểm thưởng tăng 1.5x!)</em>
+      </p>
+      <div class="warning-actions">
+        <button id="cancelHardBtn" type="button" class="bubble-btn secondary">🌸 Thôi, chơi Thường</button>
+        <button id="confirmHardBtn" type="button" class="bubble-btn">🔥 Chấp nhận ᗜˬᗜ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gợi ý phím gọn trên PC -->
+  <!-- [DEV ONLY - XÓA KHI RELEASE] Nhớ bỏ " • B: Gọi Boss test" khi release -->
+  <div class="pc-hint">
+    ←/→ (A/D): Tiến-Lùi • Space/↑: Nhảy • ↓/S: Cúi/Rơi nhanh • Giữ Shift: Focus chậm • B: Gọi Boss test
+  </div>
+
+  <!-- Hàng nút điều khiển cảm ứng nằm dưới mặt đất -->
+  <div class="touch-bar">
+    <div class="touch-cluster">
+      <button id="tLeft" type="button" class="touch-btn">⬅️ Lùi</button>
+      <button id="tRight" type="button" class="touch-btn">➡️ Tiến</button>
+      <button id="tFocus" type="button" class="touch-btn">🎯 Focus</button>
+    </div>
+    <div class="touch-cluster">
+      <button id="tDuck" type="button" class="touch-btn">⬇️ Cúi</button>
+      <button id="tJump" type="button" class="touch-btn btn-jump">⬆️ Nhảy</button>
+    </div>
+  </div>
+
+  <!-- Nạp các module JS đúng thứ tự (chạy mượt cả trên Live Server lẫn file://) -->
+  <script src="./js/config.js"></script>
+  <script src="./js/assets.js"></script>
+  <script src="./js/audio.js"></script>
+  <script src="./js/state.js"></script>
+  <script src="./js/gameplay.js"></script>
+  <script src="./js/renderer.js"></script>
+  <script src="./js/app.js"></script>
+  <!-- [DEV ONLY - XÓA KHI RELEASE] Script cho nút Test Boss & phím B -->
+  <script src="./js/dev-tools.js"></script>
+</body>
+</html>
